@@ -7,7 +7,6 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import fr.mastersid.etudiant.template.domain.repository.QuestionsRepository
 import fr.mastersid.etudiant.template.domain.repository.QuestionsResponse
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -20,10 +19,9 @@ class QuestionsViewModel @Inject constructor(
     val uiState: LiveData<QuestionsUiState> = _uiState
 
     init {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch {
             repository.questionsResponse.collect { response ->
-                val current = _uiState.value ?: QuestionsUiState()
-                _uiState.postValue(
+                update { current ->
                     when (response) {
                         is QuestionsResponse.Idle ->
                             current.copy(
@@ -42,22 +40,27 @@ class QuestionsViewModel @Inject constructor(
                                 errorMessage = response.message
                             )
                     }
-                )
+                }
             }
         }
     }
 
     fun updateQuestions() {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch {
             repository.updateQuestionsInfo()
         }
     }
 
     fun toggleFilter(onlyNotAnswered: Boolean) {
-        _uiState.postValue(_uiState.value?.copy(onlyNotAnswered = onlyNotAnswered))
+        update { it.copy(onlyNotAnswered = onlyNotAnswered) }
     }
 
     fun dismissError() {
-        _uiState.postValue(_uiState.value?.copy(errorMessage = null))
+        update { it.copy(errorMessage = null) }
+    }
+
+    // Toujours sur le thread principal : lire puis écrire l'état ailleurs ferait perdre des mises à jour.
+    private fun update(transform: (QuestionsUiState) -> QuestionsUiState) {
+        _uiState.value = transform(_uiState.value ?: QuestionsUiState())
     }
 }
